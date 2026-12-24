@@ -67,7 +67,7 @@ const RULES = [
 
 const ENTROPY_RE = /(?:key|token|secret|password|bearer)(?:\s*[:=]\s*|\s+)['"]?([A-Za-z0-9+/=._-]{16,})['"]?/gi
 
-export function sanitize(text, enabled) {
+export function sanitize(text, enabled, customTerms = []) {
   if (!text) return { sanitized: '', mapping: {}, meta: {}, counts: {}, total: 0 }
   const spans = []
   const occupied = (start, end) => spans.some((s) => start < s.end && end > s.start)
@@ -96,6 +96,20 @@ export function sanitize(text, enabled) {
       const ent = shannonEntropy(val)
       if (!occupied(start, end) && ent >= 3.5) {
         spans.push({ start, end, val, tag: 'SECRET', cat: 'highEntropy', method: `Shannon Entropy (${ent.toFixed(2)})` })
+      }
+    }
+  }
+
+  const sortedCustom = [...new Set(customTerms.map((t) => t.trim()).filter(Boolean))].sort((a, b) => b.length - a.length)
+  if (sortedCustom.length) {
+    const customRe = new RegExp(sortedCustom.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'gi')
+    let m
+    while ((m = customRe.exec(text)) !== null) {
+      const val = m[0]
+      const start = m.index
+      const end = start + val.length
+      if (!occupied(start, end)) {
+        spans.push({ start, end, val, tag: 'CUSTOM', cat: 'custom', method: 'Custom Blocklist' })
       }
     }
   }

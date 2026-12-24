@@ -24,6 +24,7 @@ const onMagnetLeave = (e) => {
 }
 
 const pillStyle = (info) => {
+  if (info.category === 'custom') return 'bg-violet-500/15 text-violet-300 border-violet-500/30'
   if (info.category === 'apiKeys' || info.category === 'highEntropy') {
     return 'bg-red-500/15 text-red-300 border-red-500/30'
   }
@@ -43,6 +44,7 @@ export default function App() {
   const [scrambleText, setScrambleText] = useState(null)
   const [fileName, setFileName] = useState('')
   const [dragging, setDragging] = useState(false)
+  const [customInput, setCustomInput] = useState('')
   const holdTimerRef = useRef(null)
   const fileInputRef = useRef(null)
 
@@ -51,9 +53,13 @@ export default function App() {
     return () => clearInterval(id)
   }, [])
 
+  const customTerms = useMemo(
+    () => customInput.split(',').map((s) => s.trim()).filter(Boolean),
+    [customInput],
+  )
   const { sanitized, mapping, meta, counts, total } = useMemo(
-    () => sanitize(rawInput, enabled),
-    [rawInput, enabled],
+    () => sanitize(rawInput, enabled, customTerms),
+    [rawInput, enabled, customTerms],
   )
   const restored = useMemo(() => rehydrate(llmInput, mapping), [llmInput, mapping])
   const outputText = mode === 'sanitize' ? sanitized : restored
@@ -246,6 +252,15 @@ export default function App() {
             <Download className="w-3.5 h-3.5" />
             Download
           </button>
+        </div>
+        <div className="w-full pt-0.5">
+          <input
+            type="text"
+            value={customInput}
+            onChange={(e) => setCustomInput(e.target.value)}
+            placeholder="Custom terms to scrub (comma-separated, e.g. SchoolServ, ProjectTitan)"
+            className="w-full rounded-md bg-zinc-950/80 border border-zinc-800 px-3 py-1.5 font-mono text-xs text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-violet-500/50"
+          />
         </div>
       </div>
 
