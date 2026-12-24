@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ShieldCheck, Lock, Copy, Check, Trash2, Sparkles, ArrowLeftRight, Upload, Download, X } from 'lucide-react'
+import { ShieldCheck, Lock, Copy, Check, Trash2, Sparkles, ArrowLeftRight, Upload, Download, X, Eye, EyeOff, ChevronDown, ChevronUp } from 'lucide-react'
 import { CATEGORIES, sanitize, rehydrate } from './engine'
 
 const SAMPLE_LOG = `[2026-12-24 16:42:11] INFO profile: User rohan.sharma@acme-corp.in (DOB: 14/08/1994)
@@ -45,6 +45,9 @@ export default function App() {
   const [fileName, setFileName] = useState('')
   const [dragging, setDragging] = useState(false)
   const [customInput, setCustomInput] = useState('')
+  const [peeked, setPeeked] = useState({})
+  const [vaultOpen, setVaultOpen] = useState(false)
+  const [vaultRevealed, setVaultRevealed] = useState({})
   const holdTimerRef = useRef(null)
   const fileInputRef = useRef(null)
 
@@ -130,6 +133,8 @@ export default function App() {
       setRawInput('')
       setLlmInput('')
       setFileName('')
+      setPeeked({})
+      setVaultRevealed({})
       if (fileInputRef.current) fileInputRef.current.value = ''
       setHoldingClear(false)
     }, 600)
@@ -140,6 +145,11 @@ export default function App() {
     setHoldingClear(false)
   }
 
+  const vaultEntries = useMemo(() => Object.entries(mapping), [mapping])
+  const allVaultRevealed = vaultEntries.length > 0 && vaultEntries.every(([tok]) => vaultRevealed[tok])
+  const toggleAllVault = () => {
+    setVaultRevealed(allVaultRevealed ? {} : Object.fromEntries(vaultEntries.map(([tok]) => [tok, true])))
+  }
   const statusLabel = scrambleText ?? `${total} ${total === 1 ? 'redaction' : 'redactions'}`
 
   return (
@@ -258,7 +268,7 @@ export default function App() {
             type="text"
             value={customInput}
             onChange={(e) => setCustomInput(e.target.value)}
-            placeholder="Custom terms to scrub (comma-separated, e.g. SchoolServ, ProjectTitan)"
+            placeholder="Custom terms to scrub (comma-separated, e.g. AcmeCorp, ProjectApollo)"
             className="w-full rounded-md bg-zinc-950/80 border border-zinc-800 px-3 py-1.5 font-mono text-xs text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-violet-500/50"
           />
         </div>
@@ -357,14 +367,21 @@ export default function App() {
                 highlightedParts.map((part, i) => {
                   const info = meta[part]
                   if (!info) return <span key={i}>{part}</span>
+                  const isPeeked = Boolean(peeked[part])
                   return (
                     <span key={i} className="group relative inline-flex items-center align-baseline mx-0.5">
-                      <span
-                        title={`Caught by: ${info.method}`}
-                        className={`px-1.5 py-0.5 rounded border text-[11px] font-medium cursor-help ${pillStyle(info)}`}
+                      <button
+                        type="button"
+                        onClick={() => setPeeked((prev) => ({ ...prev, [part]: !prev[part] }))}
+                        title={`Caught by: ${info.method} (click to ${isPeeked ? 'hide' : 'peek'})`}
+                        className={`px-1.5 py-0.5 rounded border text-[11px] font-medium cursor-pointer transition ${
+                          isPeeked
+                            ? 'bg-zinc-800 text-zinc-100 border-amber-400/70 ring-1 ring-amber-400/40'
+                            : pillStyle(info)
+                        }`}
                       >
-                        {part}
-                      </span>
+                        {isPeeked ? mapping[part] : part}
+                      </button>
                       <span
                         role="tooltip"
                         className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 rounded-md bg-zinc-950 border border-zinc-700 text-zinc-100 text-[11px] font-sans whitespace-nowrap shadow-lg z-30"
@@ -389,6 +406,58 @@ export default function App() {
           )}
         </section>
       </main>
+
+      {mode === 'sanitize' && (
+        <section className="px-5 pb-5">
+          <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 overflow-hidden">
+            <div className="px-4 py-2.5 flex items-center justify-between text-xs">
+              <button
+                type="button"
+                onClick={() => setVaultOpen((o) => !o)}
+                className="inline-flex items-center gap-2 font-medium text-zinc-200 hover:text-white"
+              >
+                {vaultOpen ? <ChevronUp className="w-4 h-4 text-zinc-400" /> : <ChevronDown className="w-4 h-4 text-zinc-400" />}
+                <span>Token Vault ({vaultEntries.length} {vaultEntries.length === 1 ? 'item' : 'items'})</span>
+              </button>
+              {vaultOpen && vaultEntries.length > 0 && (
+                <button
+                  type="button"
+                  onClick={toggleAllVault}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700 transition"
+                >
+                  {allVaultRevealed ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  {allVaultRevealed ? 'Hide All' : 'Reveal All'}
+                </button>
+              )}
+            </div>
+            {vaultOpen && (
+              <div className="border-t border-zinc-800/80 px-4 py-3 grid grid-cols-1 md:grid-cols-2 gap-2 max-h-56 overflow-y-auto">
+                {vaultEntries.length === 0 ? (
+                  <p className="text-xs text-zinc-500 col-span-full">No scrubbed tokens yet.</p>
+                ) : (
+                  vaultEntries.map(([tok, orig]) => {
+                    const shown = Boolean(vaultRevealed[tok])
+                    return (
+                      <div key={tok} className="flex items-center justify-between gap-2 rounded-lg bg-zinc-950/70 border border-zinc-800/80 px-2.5 py-1.5 text-xs font-mono">
+                        <span className={`px-1.5 py-0.5 rounded border text-[11px] shrink-0 ${pillStyle(meta[tok])}`}>{tok}</span>
+                        <span className={`truncate transition ${shown ? 'text-zinc-200' : 'blur-sm select-none text-zinc-400'}`}>{orig}</span>
+                        <button
+                          type="button"
+                          aria-label={shown ? `Hide ${tok}` : `Reveal ${tok}`}
+                          onClick={() => setVaultRevealed((p) => ({ ...p, [tok]: !p[tok] }))}
+                          className="text-zinc-400 hover:text-zinc-100 shrink-0"
+                        >
+                          {shown ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
     </div>
   )
 }

@@ -63,7 +63,7 @@ const RULES = [
   { cat: 'contactSocial', tag: 'SOCIAL', re: /https?:\/\/(?:www\.)?(?:linkedin\.com\/in|instagram\.com|x\.com|twitter\.com)\/[A-Za-z0-9_.-]+\/?/gi },
   { cat: 'financial', tag: 'UPI', re: /\b[A-Za-z0-9._-]+@(?:okaxis|okhdfcbank|okicici|oksbi|ybl|paytm|upi|ibl|axl|sbi|icici|hdfcbank|kotak|apl)\b/gi },
   { cat: 'contactSocial', tag: 'EMAIL', re: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g },
-  { cat: 'addressDob', tag: 'ADDRESS', re: /\b(?:Flat|Apt|Apartment|House|H\.?\s*No\.?|Plot|Sector|Block|Suite)\s*(?:No\.?\s*)?#?[A-Za-z0-9/-]+(?:,\s*[^\n,]+){0,3}?\s+(?:Street|St|Road|Rd|Lane|Ln|Avenue|Ave|Nagar|Layout|Colony|Terrace)(?:,\s*[A-Za-z0-9\s.-]+){0,2}(?:\s*-?\s*(?:\d{6}|\d{5}(?:-\d{4})?))?(?=[,\n.;|]|$)/gi },
+  { cat: 'addressDob', tag: 'ADDRESS', re: /\b(?:(?:Flat|Apt|Apartment|House|H\.?[ \t]*No\.?|Plot|Sector|Block|Suite|Tower)[ \t]*(?:No\.?[ \t]*)?#?[A-Za-z0-9/-]+(?:,[ \t]*[^\n,]+){0,3}?[ \t]+(?:Street|St|Avenue|Ave|Road|Rd|Terrace|Lane|Ln|Blvd|Drive|Dr|Nagar|Layout|Colony|Parkway|Pkwy|Circle|Cir|Court|Ct|Way|Place|Pl)(?:,[ \t]*[A-Za-z0-9 \t.-]+){0,2}(?:[ \t]*-?[ \t]*(?:\d{6}|\d{5}(?:-\d{4})?))?|\d+[A-Za-z]?[ \t]+[A-Za-z0-9 \t.-]+?[ \t]+(?:Street|St|Avenue|Ave|Road|Rd|Terrace|Lane|Ln|Blvd|Drive|Dr|Nagar|Layout|Colony|Parkway|Pkwy|Circle|Cir|Court|Ct|Way|Place|Pl)(?:,[ \t]*[A-Za-z0-9 \t.-]+){0,2}(?:[ \t]*-?[ \t]*(?:\d{6}|\d{5}(?:-\d{4})?))?|(?:Flat|Apt|Apartment|House|H\.?[ \t]*No\.?|Plot|Sector|Block|Suite|Tower)[ \t]*(?:No\.?[ \t]*)?#?[A-Za-z0-9/-]+(?:,[ \t]*[A-Za-z0-9 \t.-]+){1,5}[ \t]*-?[ \t]*(?:\d{6}|\d{5}(?:-\d{4})?))(?=[,\n.;|]|$)/gi },
   { cat: 'addressDob', tag: 'DOB', group: 1, re: /(?:dob|date\s+of\s+birth|born(?:\s+on)?|birthday)\s*(?::|=|is|on)?\s*(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}[/-]\d{1,2}[/-]\d{1,2}|\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{2,4})/gi },
   { cat: 'govVehicle', tag: 'SSN', re: /\b(?!000|666|9\d{2})\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b/g },
   { cat: 'govVehicle', tag: 'PASSPORT', group: 1, re: /(?:passport(?:\s*(?:no\.?|number|id))?)\s*[:=#]?\s*([A-Z][0-9]{7})\b/gi },
@@ -74,10 +74,10 @@ const RULES = [
   { cat: 'financial', tag: 'BANK_ACCT', group: 1, re: /(?:account|a\/c|acct)(?:\s*(?:no\.?|number|#))?\s*[:=#]?\s*(\d{9,18})\b/gi },
   { cat: 'financial', tag: 'CARD', method: 'Luhn Checksum', re: /\b(?:\d{4}[ -]\d{6}[ -]\d{5}|(?:\d{4}[ -]){3}\d{1,4}|\d{13,19})\b/g, check: isValidLuhn },
   { cat: 'netEntropy', tag: 'IPV4', re: /\b(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\b/g },
-  { cat: 'contactSocial', tag: 'PHONE', re: /(?:\+91[\s-]?[6-9]\d{9}|\+\d{1,3}[\s.-]?\(?\d{2,4}\)?[\s.-]?\d{3,5}[\s.-]?\d{4})\b/g },
+  { cat: 'contactSocial', tag: 'PHONE', re: /(?:\+91[\s-]?[6-9]\d{4}[\s-]?\d{5}\b|\b[6-9]\d{9}\b|\+\d{1,3}[\s.-]?\(?\d{2,4}\)?[\s.-]?\d{3,5}[\s.-]?\d{4}\b)/g },
 ]
 
-const ENTROPY_RE = /(?:key|token|secret|password|bearer)(?:\s*[:=]\s*|\s+)['"]?([A-Za-z0-9+/=._-]{16,})['"]?/gi
+const ENTROPY_RE = /(?:key|token|secret|password|bearer)(?:[ \t]*[:=][ \t]*|[ \t]+)(?:['"]([^'"\n]{16,})['"]|([A-Za-z0-9+/=._#$@%!~-]{16,}))/gi
 
 export function sanitize(text, enabled, customTerms = []) {
   if (!text) return { sanitized: '', mapping: {}, meta: {}, counts: {}, total: 0 }
@@ -103,7 +103,8 @@ export function sanitize(text, enabled, customTerms = []) {
     ENTROPY_RE.lastIndex = 0
     let m
     while ((m = ENTROPY_RE.exec(text)) !== null) {
-      const val = m[1]
+      const val = m[1] || m[2]
+      if (!val) continue
       const start = m.index + m[0].lastIndexOf(val)
       const end = start + val.length
       const ent = shannonEntropy(val)
