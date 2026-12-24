@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ShieldCheck, Lock, Copy, Check, Trash2, Sparkles, ArrowLeftRight, Upload, Download, X } from 'lucide-react'
 import { CATEGORIES, sanitize, rehydrate } from './engine'
 
-const SAMPLE_LOG = `[2026-12-24 16:42:11] INFO auth-svc: User rohan.sharma@acme-corp.in logged in from 192.168.14.88 (+91 9876543210)
-[2026-12-24 16:42:12] DEBUG kyc-check: Verified PAN ABCDE1234F
-[2026-12-24 16:42:13] WARN s3-client: Retrying upload with aws_access_key=AKIAIOSFODNN7EXAMPLE
-[2026-12-24 16:42:14] TRACE gateway: Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c3JfOTg3Iiwicm9sZSI6ImFkbWluIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c
+const SAMPLE_LOG = `[2026-12-24 16:42:11] INFO profile: User rohan.sharma@acme-corp.in (DOB: 14/08/1994)
+[2026-12-24 16:42:12] DEBUG shipping: Address Flat 402, Lotus Nagar Road, Pune 411014
+[2026-12-24 16:42:13] INFO kyc-pay: Verified PAN ABCDE1234F, UPI rohan.sharma@okaxis
+[2026-12-24 16:42:14] WARN s3-client: Retrying upload with aws_access_key=AKIAIOSFODNN7EXAMPLE
 [2026-12-24 16:42:15] ERROR webhook: Signing failed secret=x9KmP2vL8qR4zW7nB5cT1yF6jH3dA0sQ`
 
 const DEFAULT_ENABLED = Object.fromEntries(CATEGORIES.map((c) => [c.id, true]))
@@ -25,7 +25,7 @@ const onMagnetLeave = (e) => {
 
 const pillStyle = (info) => {
   if (info.category === 'custom') return 'bg-violet-500/15 text-violet-300 border-violet-500/30'
-  if (info.category === 'apiKeys' || info.category === 'highEntropy') {
+  if (info.category === 'apiKeys' || info.tag === 'SECRET') {
     return 'bg-red-500/15 text-red-300 border-red-500/30'
   }
   if (info.tag === 'IPV4') return 'bg-sky-500/15 text-sky-300 border-sky-500/30'
