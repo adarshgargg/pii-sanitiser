@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ShieldCheck, Lock, Copy, Check, Trash2, Sparkles, ArrowLeftRight } from 'lucide-react'
+import { ShieldCheck, Lock, Copy, Check, Trash2, Sparkles, ArrowLeftRight, Upload, Download, X } from 'lucide-react'
 import { CATEGORIES, sanitize, rehydrate } from './engine'
 
 const SAMPLE_LOG = `[2026-12-24 16:42:11] INFO auth-svc: User rohan.sharma@acme-corp.in logged in from 192.168.14.88 (+91 9876543210)
@@ -11,6 +11,7 @@ const SAMPLE_LOG = `[2026-12-24 16:42:11] INFO auth-svc: User rohan.sharma@acme-
 const DEFAULT_ENABLED = Object.fromEntries(CATEGORIES.map((c) => [c.id, true]))
 const BRAILLE = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
 const SCRAMBLE_CHARS = '!@#$%^&*01ABCDEF?_~'
+const ALLOWED_EXT = /\.(txt|log|json|env|csv)$/i
 
 const onMagnetMove = (e) => {
   const r = e.currentTarget.getBoundingClientRect()
@@ -40,7 +41,10 @@ export default function App() {
   const [holdingClear, setHoldingClear] = useState(false)
   const [spinnerIdx, setSpinnerIdx] = useState(0)
   const [scrambleText, setScrambleText] = useState(null)
+  const [fileName, setFileName] = useState('')
+  const [dragging, setDragging] = useState(false)
   const holdTimerRef = useRef(null)
+  const fileInputRef = useRef(null)
 
   useEffect(() => {
     const id = setInterval(() => setSpinnerIdx((i) => (i + 1) % BRAILLE.length), 120)
@@ -78,8 +82,32 @@ export default function App() {
 
   const handleLoadSample = () => {
     setMode('sanitize')
+    setFileName('')
     setRawInput(SAMPLE_LOG)
     triggerScramble()
+  }
+
+  const loadFile = (file) => {
+    if (!file || !ALLOWED_EXT.test(file.name)) return
+    const reader = new FileReader()
+    reader.onload = (ev) => {
+      setMode('sanitize')
+      setFileName(file.name)
+      setRawInput(String(ev.target?.result ?? ''))
+      triggerScramble()
+    }
+    reader.readAsText(file)
+  }
+
+  const handleDownload = () => {
+    if (!outputText) return
+    const blob = new Blob([outputText], { type: 'text/plain;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = fileName ? `sanitized-${fileName}` : 'sanitized.txt'
+    a.click()
+    URL.revokeObjectURL(url)
   }
 
   const handleCopy = async () => {
@@ -95,6 +123,8 @@ export default function App() {
     holdTimerRef.current = setTimeout(() => {
       setRawInput('')
       setLlmInput('')
+      setFileName('')
+      if (fileInputRef.current) fileInputRef.current.value = ''
       setHoldingClear(false)
     }, 600)
   }
@@ -207,29 +237,86 @@ export default function App() {
             {copied ? <Check className="w-3.5 h-3.5 shrink-0" /> : <Copy className="w-3.5 h-3.5 shrink-0" />}
             <span>{copied ? 'Copied ✓' : 'Copy'}</span>
           </button>
+          <button
+            onClick={handleDownload}
+            disabled={!outputText}
+            title={fileName ? `Download sanitized-${fileName}` : 'Download sanitized.txt'}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-zinc-200 border border-zinc-700 transition"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Download
+          </button>
         </div>
       </div>
 
       <main className="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-4 p-5">
         <section className="flex flex-col gap-1.5">
-          <label className="text-xs font-medium uppercase tracking-wider text-zinc-400 flex items-center justify-between">
-            <span>{mode === 'sanitize' ? 'Raw Input' : 'Paste LLM Output (with [ENTITY_N] tokens)'}</span>
-            {mode === 'rehydrate' && (
+          <div className="text-xs font-medium uppercase tracking-wider text-zinc-400 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span>{mode === 'sanitize' ? 'Raw Input' : 'Paste LLM Output (with [ENTITY_N] tokens)'}</span>
+              {mode === 'sanitize' && fileName && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-800 border border-zinc-700 text-zinc-200 normal-case font-mono text-[11px]">
+                  {fileName}
+                  <button
+                    type="button"
+                    aria-label="Remove loaded file"
+                    onClick={() => {
+                      setFileName('')
+                      if (fileInputRef.current) fileInputRef.current.value = ''
+                    }}
+                    className="text-zinc-400 hover:text-zinc-100"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              )}
+            </div>
+            {mode === 'sanitize' ? (
+              <>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".txt,.log,.json,.env,.csv"
+                  className="hidden"
+                  onChange={(e) => loadFile(e.target.files?.[0])}
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 normal-case transition"
+                >
+                  <Upload className="w-3 h-3" />
+                  Upload File
+                </button>
+              </>
+            ) : (
               <span className="text-zinc-500 normal-case font-mono">
                 {Object.keys(mapping).length} mapped tokens in memory
               </span>
             )}
-          </label>
+          </div>
           <textarea
             value={mode === 'sanitize' ? rawInput : llmInput}
             onChange={(e) => (mode === 'sanitize' ? setRawInput(e.target.value) : setLlmInput(e.target.value))}
+            onDragOver={(e) => {
+              if (mode === 'sanitize') { e.preventDefault(); setDragging(true) }
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              if (mode !== 'sanitize') return
+              e.preventDefault()
+              setDragging(false)
+              loadFile(e.dataTransfer.files?.[0])
+            }}
             placeholder={
               mode === 'sanitize'
-                ? 'Paste logs, JSON, stack traces, or env configs here...'
+                ? 'Paste logs, JSON, stack traces, or drop a .txt/.log/.json/.env/.csv file here...'
                 : 'Paste LLM response containing [EMAIL_1], [AWS_KEY_1], etc...'
             }
             spellCheck={false}
-            className="flex-1 min-h-[380px] w-full rounded-xl bg-zinc-900/80 border border-zinc-800 p-4 font-mono text-xs leading-relaxed text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-emerald-500/50 resize-none"
+            className={`flex-1 min-h-[380px] w-full rounded-xl bg-zinc-900/80 p-4 font-mono text-xs leading-relaxed text-zinc-100 placeholder:text-zinc-600 focus:outline-none resize-none transition ${
+              dragging ? 'border-2 border-dashed border-emerald-400 bg-emerald-950/20' : 'border border-zinc-800 focus:border-emerald-500/50'
+            }`}
           />
         </section>
 
