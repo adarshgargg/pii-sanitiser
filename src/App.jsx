@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Copy, Check, Trash2, Sparkles, ArrowLeftRight, Upload, Download, X, Eye, EyeOff, ChevronDown, ChevronUp } from 'lucide-react'
 import { CATEGORIES, sanitize, rehydrate } from './engine'
+import { parseUploadedFile, ACCEPT_FILES } from './fileParser'
 
 const SAMPLE_LOG = `[2026-12-24 16:42:11] INFO profile: User rohan.sharma@acme-corp.in (DOB: 14/08/1994)
 [2026-12-24 16:42:12] DEBUG shipping: Address Flat 402, Lotus Nagar Road, Pune 411014
@@ -10,7 +11,6 @@ const SAMPLE_LOG = `[2026-12-24 16:42:11] INFO profile: User rohan.sharma@acme-c
 
 const DEFAULT_ENABLED = Object.fromEntries(CATEGORIES.map((c) => [c.id, true]))
 const SCRAMBLE_CHARS = '!@#$%^&*01ABCDEF?_~'
-const ALLOWED_EXT = /\.(txt|log|json|env|csv)$/i
 
 const onMagnetMove = (e) => {
   const r = e.currentTarget.getBoundingClientRect()
@@ -40,6 +40,8 @@ export default function App() {
   const [holdingClear, setHoldingClear] = useState(false)
   const [scrambleText, setScrambleText] = useState(null)
   const [fileName, setFileName] = useState('')
+  const [parsing, setParsing] = useState(false)
+  const [fileError, setFileError] = useState('')
   const [dragging, setDragging] = useState(false)
   const [customInput, setCustomInput] = useState('')
   const [peeked, setPeeked] = useState({})
@@ -88,21 +90,33 @@ export default function App() {
   const handleLoadSample = () => {
     setMode('sanitize')
     setFileName('')
+    setFileError('')
     setRawInput(SAMPLE_LOG)
     triggerScramble()
   }
 
-  const loadFile = (file) => {
-    if (!file || !ALLOWED_EXT.test(file.name)) return
-    const reader = new FileReader()
-    reader.onload = (ev) => {
+  const loadFile = async (file) => {
+    if (!file) return
+    setFileError('')
+    setParsing(true)
+    try {
+      const text = await parseUploadedFile(file)
       setMode('sanitize')
       setFileName(file.name)
-      setRawInput(String(ev.target?.result ?? ''))
+      setRawInput(text)
       triggerScramble()
+    } catch (err) {
+      setFileError(err?.message || 'Failed to read file.')
+    } finally {
+      setParsing(false)
     }
-    reader.readAsText(file)
   }
+
+  const downloadName = (() => {
+    if (!fileName) return 'sanitized.txt'
+    const base = fileName.replace(/\.(pdf|docx)$/i, '')
+    return `sanitized-${base}${/\.\w+$/.test(base) ? '' : '.txt'}`
+  })()
 
   const handleDownload = () => {
     if (!outputText) return
@@ -110,7 +124,7 @@ export default function App() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = fileName ? `sanitized-${fileName}` : 'sanitized.txt'
+    a.download = downloadName
     a.click()
     URL.revokeObjectURL(url)
   }
@@ -129,6 +143,7 @@ export default function App() {
       setRawInput('')
       setLlmInput('')
       setFileName('')
+      setFileError('')
       setPeeked({})
       setVaultRevealed({})
       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -256,7 +271,7 @@ export default function App() {
           <button
             onClick={handleDownload}
             disabled={!outputText}
-            title={fileName ? `Download sanitized-${fileName}` : 'Download sanitized.txt'}
+            title={`Download ${downloadName}`}
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-[var(--bg-panel)] hover:bg-[var(--bg-alt)] disabled:opacity-40 text-[var(--ink-primary)] border border-[var(--border-main)] uppercase text-[11px] font-medium transition"
           >
             <Download className="w-3.5 h-3.5" />
@@ -297,29 +312,39 @@ export default function App() {
               )}
             </div>
             {mode === 'sanitize' ? (
-              <>
+              <div className="flex items-center gap-2">
+                {parsing && <span className="text-[var(--stamp-red)] normal-case">Parsing file...</span>}
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".txt,.log,.json,.env,.csv"
+                  accept={ACCEPT_FILES}
                   className="hidden"
                   onChange={(e) => loadFile(e.target.files?.[0])}
                 />
                 <button
                   type="button"
+                  disabled={parsing}
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-[var(--bg-panel)] hover:bg-[var(--bg-alt)] text-[var(--ink-primary)] border border-[var(--border-main)] text-[11px] uppercase tracking-wider transition"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm bg-[var(--bg-panel)] hover:bg-[var(--bg-alt)] disabled:opacity-50 text-[var(--ink-primary)] border border-[var(--border-main)] text-[11px] uppercase tracking-wider transition"
                 >
                   <Upload className="w-3 h-3" />
                   Upload File
                 </button>
-              </>
+              </div>
             ) : (
               <span className="text-[var(--ink-secondary)] normal-case font-mono">
                 {Object.keys(mapping).length} mapped tokens in memory
               </span>
             )}
           </div>
+          {mode === 'sanitize' && fileError && (
+            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-sm border border-[var(--stamp-red)] bg-[var(--bg-panel)] text-[var(--stamp-red)] font-mono text-[11px]">
+              <span>{fileError}</span>
+              <button type="button" onClick={() => setFileError('')} aria-label="Dismiss error">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
           <textarea
             value={mode === 'sanitize' ? rawInput : llmInput}
             onChange={(e) => (mode === 'sanitize' ? setRawInput(e.target.value) : setLlmInput(e.target.value))}
@@ -335,7 +360,7 @@ export default function App() {
             }}
             placeholder={
               mode === 'sanitize'
-                ? 'Paste text or drop a .txt/.log/.json/.env/.csv file here...'
+                ? 'Paste text or drop a .pdf, .docx, .txt, .csv, .json, .md, .log, .env file here...'
                 : 'Paste text with [EMAIL_1], [PAN_1] placeholders to restore original values...'
             }
             spellCheck={false}
