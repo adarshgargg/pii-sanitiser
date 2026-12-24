@@ -22,6 +22,14 @@ const onMagnetLeave = (e) => {
   e.currentTarget.style.transform = 'translate3d(0, 0, 0)'
 }
 
+const pillStyle = (info) => {
+  if (info.category === 'apiKeys' || info.category === 'highEntropy') {
+    return 'bg-red-500/15 text-red-300 border-red-500/30'
+  }
+  if (info.tag === 'IPV4') return 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+  return 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+}
+
 export default function App() {
   const [mode, setMode] = useState('sanitize')
   const [rawInput, setRawInput] = useState('')
@@ -39,12 +47,13 @@ export default function App() {
     return () => clearInterval(id)
   }, [])
 
-  const { sanitized, mapping, counts, total } = useMemo(
+  const { sanitized, mapping, meta, counts, total } = useMemo(
     () => sanitize(rawInput, enabled),
     [rawInput, enabled],
   )
   const restored = useMemo(() => rehydrate(llmInput, mapping), [llmInput, mapping])
   const outputText = mode === 'sanitize' ? sanitized : restored
+  const highlightedParts = useMemo(() => sanitized.split(/(\[[A-Z0-9_]+_\d+\])/g), [sanitized])
 
   const toggleCat = (id) => {
     setEnabled((prev) => ({ ...prev, [id]: !prev[id] }))
@@ -237,17 +246,45 @@ export default function App() {
               </button>
             )}
           </label>
-          <textarea
-            readOnly
-            value={outputText}
-            placeholder={
-              mode === 'sanitize'
-                ? 'Sanitized output will appear here...'
-                : 'Restored text will appear here...'
-            }
-            spellCheck={false}
-            className="flex-1 min-h-[380px] w-full rounded-xl bg-zinc-900/50 border border-zinc-800 p-4 font-mono text-xs leading-relaxed text-emerald-200/90 placeholder:text-zinc-600 focus:outline-none resize-none"
-          />
+          {mode === 'sanitize' ? (
+            <div
+              aria-label="Sanitized Output"
+              className="flex-1 min-h-[380px] max-h-[540px] w-full overflow-y-auto rounded-xl bg-zinc-900/50 border border-zinc-800 pt-8 px-4 pb-4 font-mono text-xs leading-relaxed text-zinc-200 whitespace-pre-wrap break-words"
+            >
+              {sanitized ? (
+                highlightedParts.map((part, i) => {
+                  const info = meta[part]
+                  if (!info) return <span key={i}>{part}</span>
+                  return (
+                    <span key={i} className="group relative inline-flex items-center align-baseline mx-0.5">
+                      <span
+                        title={`Caught by: ${info.method}`}
+                        className={`px-1.5 py-0.5 rounded border text-[11px] font-medium cursor-help ${pillStyle(info)}`}
+                      >
+                        {part}
+                      </span>
+                      <span
+                        role="tooltip"
+                        className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-2 py-1 rounded-md bg-zinc-950 border border-zinc-700 text-zinc-100 text-[11px] font-sans whitespace-nowrap shadow-lg z-30"
+                      >
+                        Caught by: {info.method}
+                      </span>
+                    </span>
+                  )
+                })
+              ) : (
+                <span className="text-zinc-600">Sanitized output will appear here...</span>
+              )}
+            </div>
+          ) : (
+            <textarea
+              readOnly
+              value={outputText}
+              placeholder="Restored text will appear here..."
+              spellCheck={false}
+              className="flex-1 min-h-[380px] w-full rounded-xl bg-zinc-900/50 border border-zinc-800 p-4 font-mono text-xs leading-relaxed text-emerald-200/90 placeholder:text-zinc-600 focus:outline-none resize-none"
+            />
+          )}
         </section>
       </main>
     </div>

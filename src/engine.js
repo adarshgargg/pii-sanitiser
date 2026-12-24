@@ -59,8 +59,8 @@ const RULES = [
   { cat: 'apiKeys', tag: 'GITHUB_TOKEN', re: /\bgh[pousr]_[A-Za-z0-9]{20,}\b/g },
   { cat: 'emails', tag: 'EMAIL', re: /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g },
   { cat: 'indianIds', tag: 'PAN', re: /\b[A-Z]{5}[0-9]{4}[A-Z]\b/g },
-  { cat: 'indianIds', tag: 'AADHAAR', re: /\b[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}\b/g, check: isValidVerhoeff },
-  { cat: 'networkCards', tag: 'CARD', re: /\b(?:\d{4}[ -]\d{6}[ -]\d{5}|(?:\d{4}[ -]){3}\d{1,4}|\d{13,19})\b/g, check: isValidLuhn },
+  { cat: 'indianIds', tag: 'AADHAAR', method: 'Verhoeff Checksum', re: /\b[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}\b/g, check: isValidVerhoeff },
+  { cat: 'networkCards', tag: 'CARD', method: 'Luhn Checksum', re: /\b(?:\d{4}[ -]\d{6}[ -]\d{5}|(?:\d{4}[ -]){3}\d{1,4}|\d{13,19})\b/g, check: isValidLuhn },
   { cat: 'networkCards', tag: 'IPV4', re: /\b(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\b/g },
   { cat: 'networkCards', tag: 'PHONE', re: /(?:\+91[\s-]?[6-9]\d{9}|\+\d{1,3}[\s.-]?\(?\d{2,4}\)?[\s.-]?\d{3,5}[\s.-]?\d{4})\b/g },
 ]
@@ -68,7 +68,7 @@ const RULES = [
 const ENTROPY_RE = /(?:key|token|secret|password|bearer)(?:\s*[:=]\s*|\s+)['"]?([A-Za-z0-9+/=._-]{16,})['"]?/gi
 
 export function sanitize(text, enabled) {
-  if (!text) return { sanitized: '', mapping: {}, counts: {}, total: 0 }
+  if (!text) return { sanitized: '', mapping: {}, meta: {}, counts: {}, total: 0 }
   const spans = []
   const occupied = (start, end) => spans.some((s) => start < s.end && end > s.start)
 
@@ -81,7 +81,7 @@ export function sanitize(text, enabled) {
       const start = m.index
       const end = start + val.length
       if (!occupied(start, end) && (!rule.check || rule.check(val))) {
-        spans.push({ start, end, val, tag: rule.tag, cat: rule.cat })
+        spans.push({ start, end, val, tag: rule.tag, cat: rule.cat, method: rule.method || 'Regex' })
       }
     }
   }
@@ -93,8 +93,9 @@ export function sanitize(text, enabled) {
       const val = m[1]
       const start = m.index + m[0].lastIndexOf(val)
       const end = start + val.length
-      if (!occupied(start, end) && shannonEntropy(val) >= 3.5) {
-        spans.push({ start, end, val, tag: 'SECRET', cat: 'highEntropy' })
+      const ent = shannonEntropy(val)
+      if (!occupied(start, end) && ent >= 3.5) {
+        spans.push({ start, end, val, tag: 'SECRET', cat: 'highEntropy', method: `Shannon Entropy (${ent.toFixed(2)})` })
       }
     }
   }
@@ -102,6 +103,7 @@ export function sanitize(text, enabled) {
   spans.sort((a, b) => a.start - b.start)
   const valToToken = {}
   const mapping = {}
+  const meta = {}
   const tagSeq = {}
   const counts = {}
   let out = ''
@@ -114,13 +116,14 @@ export function sanitize(text, enabled) {
       token = `[${s.tag}_${tagSeq[s.tag]}]`
       valToToken[s.val] = token
       mapping[token] = s.val
+      meta[token] = { category: s.cat, tag: s.tag, method: s.method }
     }
     counts[s.cat] = (counts[s.cat] || 0) + 1
     out += text.slice(cursor, s.start) + token
     cursor = s.end
   }
   out += text.slice(cursor)
-  return { sanitized: out, mapping, counts, total: spans.length }
+  return { sanitized: out, mapping, meta, counts, total: spans.length }
 }
 
 export function rehydrate(text, mapping) {
