@@ -1,1 +1,19 @@
 @import "tailwindcss";
+
+@keyframes chip-squash {
+  0% { transform: scale(1); }
+  35% { transform: scaleX(1.06) scaleY(0.92); }
+  100% { transform: scale(1); }
+}
+
+.animate-squash {
+  animation: chip-squash 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.tab-glide {
+  transition: transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.magnetic-btn {
+  transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1), width 280ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 220ms ease;
+}

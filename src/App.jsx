@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ShieldCheck, Lock, Copy, Check, Trash2, Sparkles, ArrowLeftRight } from 'lucide-react'
 import { CATEGORIES, sanitize, rehydrate } from './engine'
 
@@ -9,6 +9,18 @@ const SAMPLE_LOG = `[2026-12-24 16:42:11] INFO auth-svc: User rohan.sharma@acme-
 [2026-12-24 16:42:15] ERROR webhook: Signing failed secret=x9KmP2vL8qR4zW7nB5cT1yF6jH3dA0sQ`
 
 const DEFAULT_ENABLED = Object.fromEntries(CATEGORIES.map((c) => [c.id, true]))
+const BRAILLE = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
+const SCRAMBLE_CHARS = '!@#$%^&*01ABCDEF?_~'
+
+const onMagnetMove = (e) => {
+  const r = e.currentTarget.getBoundingClientRect()
+  const dx = Math.max(-4, Math.min(4, ((e.clientX - r.left) / r.width - 0.5) * 8))
+  const dy = Math.max(-4, Math.min(4, ((e.clientY - r.top) / r.height - 0.5) * 8))
+  e.currentTarget.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0)`
+}
+const onMagnetLeave = (e) => {
+  e.currentTarget.style.transform = 'translate3d(0, 0, 0)'
+}
 
 export default function App() {
   const [mode, setMode] = useState('sanitize')
@@ -16,15 +28,50 @@ export default function App() {
   const [llmInput, setLlmInput] = useState('')
   const [enabled, setEnabled] = useState(DEFAULT_ENABLED)
   const [copied, setCopied] = useState(false)
+  const [squashingId, setSquashingId] = useState(null)
+  const [holdingClear, setHoldingClear] = useState(false)
+  const [spinnerIdx, setSpinnerIdx] = useState(0)
+  const [scrambleText, setScrambleText] = useState(null)
+  const holdTimerRef = useRef(null)
+
+  useEffect(() => {
+    const id = setInterval(() => setSpinnerIdx((i) => (i + 1) % BRAILLE.length), 120)
+    return () => clearInterval(id)
+  }, [])
 
   const { sanitized, mapping, counts, total } = useMemo(
     () => sanitize(rawInput, enabled),
     [rawInput, enabled],
   )
   const restored = useMemo(() => rehydrate(llmInput, mapping), [llmInput, mapping])
-
   const outputText = mode === 'sanitize' ? sanitized : restored
-  const toggleCat = (id) => setEnabled((prev) => ({ ...prev, [id]: !prev[id] }))
+
+  const toggleCat = (id) => {
+    setEnabled((prev) => ({ ...prev, [id]: !prev[id] }))
+    setSquashingId(null)
+    requestAnimationFrame(() => setSquashingId(id))
+  }
+
+  const triggerScramble = () => {
+    const start = performance.now()
+    const tick = setInterval(() => {
+      if (performance.now() - start >= 250) {
+        clearInterval(tick)
+        setScrambleText(null)
+        return
+      }
+      const rand = Array.from({ length: 12 }, () =>
+        SCRAMBLE_CHARS[Math.floor(Math.random() * SCRAMBLE_CHARS.length)],
+      ).join('')
+      setScrambleText(rand)
+    }, 35)
+  }
+
+  const handleLoadSample = () => {
+    setMode('sanitize')
+    setRawInput(SAMPLE_LOG)
+    triggerScramble()
+  }
 
   const handleCopy = async () => {
     if (!outputText) return
@@ -33,10 +80,22 @@ export default function App() {
     setTimeout(() => setCopied(false), 1500)
   }
 
-  const handleClear = () => {
-    if (mode === 'sanitize') setRawInput('')
-    else setLlmInput('')
+  const startHoldClear = () => {
+    if (!rawInput && !llmInput) return
+    setHoldingClear(true)
+    holdTimerRef.current = setTimeout(() => {
+      setRawInput('')
+      setLlmInput('')
+      setHoldingClear(false)
+    }, 600)
   }
+
+  const cancelHoldClear = () => {
+    clearTimeout(holdTimerRef.current)
+    setHoldingClear(false)
+  }
+
+  const statusLabel = scrambleText ?? `${total} ${total === 1 ? 'redaction' : 'redactions'}`
 
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
@@ -54,14 +113,22 @@ export default function App() {
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-950/70 text-emerald-300 border border-emerald-700/40">
             <Lock className="w-3.5 h-3.5" />
             Local Only • 0 Network Calls
+            <span className="font-mono text-emerald-400 w-3 text-center" aria-hidden="true">
+              {BRAILLE[spinnerIdx]}
+            </span>
           </span>
-          <div className="flex rounded-lg bg-zinc-900 p-0.5 border border-zinc-800 text-xs">
+          <div className="relative grid grid-cols-2 rounded-lg bg-zinc-900 p-0.5 border border-zinc-800 text-xs">
+            <span
+              aria-hidden="true"
+              className="tab-glide absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-md bg-zinc-800 shadow-sm"
+              style={{ transform: mode === 'rehydrate' ? 'translateX(100%)' : 'translateX(0%)' }}
+            />
             {['sanitize', 'rehydrate'].map((m) => (
               <button
                 key={m}
                 onClick={() => setMode(m)}
-                className={`px-3 py-1.5 rounded-md font-medium capitalize transition ${
-                  mode === m ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'
+                className={`relative z-10 px-3 py-1.5 rounded-md font-medium transition-colors ${
+                  mode === m ? 'text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
                 {m === 'sanitize' ? 'Sanitize' : 'Re-hydrate'}
@@ -77,7 +144,10 @@ export default function App() {
             <button
               key={c.id}
               onClick={() => toggleCat(c.id)}
-              className={`px-2.5 py-1 rounded-md text-xs font-medium border transition ${
+              onAnimationEnd={() => setSquashingId(null)}
+              className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${
+                squashingId === c.id ? 'animate-squash' : ''
+              } ${
                 enabled[c.id]
                   ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
                   : 'bg-zinc-900 text-zinc-500 border-zinc-800 hover:text-zinc-300'
@@ -89,30 +159,44 @@ export default function App() {
           ))}
         </div>
         <div className="flex items-center gap-2 text-xs">
-          <span className="text-zinc-400 font-mono">
-            {total} {total === 1 ? 'redaction' : 'redactions'}
-          </span>
+          <span className="text-zinc-400 font-mono min-w-[104px] text-right">{statusLabel}</span>
           <button
-            onClick={() => { setMode('sanitize'); setRawInput(SAMPLE_LOG) }}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 transition"
+            onClick={handleLoadSample}
+            onMouseMove={onMagnetMove}
+            onMouseLeave={onMagnetLeave}
+            className="magnetic-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700"
           >
             <Sparkles className="w-3.5 h-3.5 text-amber-400" />
             Load Sample
           </button>
           <button
-            onClick={handleClear}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 transition"
+            onPointerDown={startHoldClear}
+            onPointerUp={cancelHoldClear}
+            onPointerLeave={cancelHoldClear}
+            onPointerCancel={cancelHoldClear}
+            title="Hold 600ms to clear"
+            className="relative overflow-hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 select-none"
           >
-            <Trash2 className="w-3.5 h-3.5" />
-            Clear
+            <span
+              aria-hidden="true"
+              className={`absolute inset-y-0 left-0 bg-red-500/30 ${
+                holdingClear ? 'w-full transition-[width] duration-[600ms] ease-linear' : 'w-0 transition-[width] duration-150 ease-out'
+              }`}
+            />
+            <Trash2 className="relative z-10 w-3.5 h-3.5" />
+            <span className="relative z-10">{holdingClear ? 'Hold…' : 'Clear'}</span>
           </button>
           <button
             onClick={handleCopy}
+            onMouseMove={onMagnetMove}
+            onMouseLeave={onMagnetLeave}
             disabled={!outputText}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-medium transition"
+            className={`magnetic-btn inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-md disabled:opacity-40 text-white font-medium overflow-hidden whitespace-nowrap ${
+              copied ? 'w-[98px] bg-emerald-500 shadow-sm shadow-emerald-500/30' : 'w-[74px] bg-emerald-600 hover:bg-emerald-500'
+            }`}
           >
-            {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-            {copied ? 'Copied' : 'Copy'}
+            {copied ? <Check className="w-3.5 h-3.5 shrink-0" /> : <Copy className="w-3.5 h-3.5 shrink-0" />}
+            <span>{copied ? 'Copied ✓' : 'Copy'}</span>
           </button>
         </div>
       </div>
