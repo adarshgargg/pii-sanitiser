@@ -1,5 +1,54 @@
 @import "tailwindcss";
 
+@theme {
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  --bg-page: #121211;
+  --bg-panel: #191917;
+  --bg-alt: #20201D;
+  --border-main: #32322E;
+  --ink-primary: #E5E2DC;
+  --ink-secondary: #8C8A82;
+  --active-bg: #E5E2DC;
+  --active-ink: #121211;
+  --pill-bg: #090908;
+  --pill-ink: #E5E2DC;
+  --pill-border: #3A3A35;
+  --peek-bg: #3A3214;
+  --peek-ink: #FDE047;
+  --peek-border: #CA8A04;
+  --stamp-red: #DC2626;
+  --dot-color: rgba(229, 226, 220, 0.08);
+}
+
+.theme-paper {
+  --bg-page: #E5E1D6;
+  --bg-panel: #ECE8DF;
+  --bg-alt: #DFDBD0;
+  --border-main: #27272A;
+  --ink-primary: #18181B;
+  --ink-secondary: #52525B;
+  --active-bg: #18181B;
+  --active-ink: #ECE8DF;
+  --pill-bg: #111111;
+  --pill-ink: #ECE8DF;
+  --pill-border: #18181B;
+  --peek-bg: #FEF08A;
+  --peek-ink: #18181B;
+  --peek-border: #18181B;
+  --stamp-red: #C81E1E;
+  --dot-color: rgba(24, 24, 27, 0.12);
+}
+
+.paper-grid {
+  background-color: var(--bg-page);
+  background-image: radial-gradient(var(--dot-color) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
 @keyframes chip-squash {
   0% { transform: scale(1); }
   35% { transform: scaleX(1.06) scaleY(0.92); }
@@ -15,5 +64,5 @@
 }
 
 .magnetic-btn {
-  transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1), width 280ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 220ms ease;
+  transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1), width 280ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 220ms ease, color 220ms ease;
 }
